@@ -21,6 +21,9 @@
     category: 'All categories',
     cart: readJson(localStorage.getItem('forge-cart'), []),
     auth: readAuth(),
+    profile: null,
+    profileError: '',
+    loadingProfile: false,
     orders: [],
     loadingOrders: false,
   };
@@ -90,7 +93,7 @@
 
   function header() {
     const user = state.auth?.user;
-    return `<header class="topbar"><div class="shell nav">${brand()}<nav class="nav-links" aria-label="Main navigation"><a href="#products" data-action="shop">Shop</a><a href="#benefits" data-action="benefits">Why Forge &amp; Field</a>${user ? '<a href="#orders" data-action="orders">My orders</a>' : ''}</nav><div class="nav-actions"><button class="icon-button" type="button" aria-label="Open shopping cart" data-action="cart">${icons.bag}<span class="cart-count">${cartCount()}</span></button>${user ? `<button class="user-chip" type="button" data-action="account" aria-label="Open account menu"><span class="avatar">${initials(user)}</span><span class="user-name">${escapeHtml(user.firstName || 'Account')}</span></button>` : '<button class="button button-light" type="button" data-action="login">Log in</button><button class="button" type="button" data-action="register">Create account</button>'}</div></div></header>`;
+    return `<header class="topbar"><div class="shell nav">${brand()}<nav class="nav-links" aria-label="Main navigation"><a href="#products" data-action="shop">Shop</a><a href="#benefits" data-action="benefits">Why Forge &amp; Field</a>${user ? '<a href="#orders" data-action="orders">My orders</a><a href="#profile" data-action="profile">My profile</a>' : ''}</nav><div class="nav-actions"><button class="icon-button" type="button" aria-label="Open shopping cart" data-action="cart">${icons.bag}<span class="cart-count">${cartCount()}</span></button>${user ? `<button class="user-chip" type="button" data-action="profile" aria-label="Open profile"><span class="avatar">${initials(user)}</span><span class="user-name">${escapeHtml(user.firstName || 'Account')}</span></button>` : '<button class="button button-light" type="button" data-action="login">Log in</button><button class="button" type="button" data-action="register">Create account</button>'}</div></div></header>`;
   }
 
   function initials(user) {
@@ -151,6 +154,22 @@
     return `<div class="workspace">${header()}<main id="main" class="shell orders-page"><button type="button" class="back-link" data-action="home">← Back to shop</button><h1 class="orders-title">My orders</h1><div class="order-list">${state.loadingOrders ? '<div class="loading">Loading your orders…</div>' : state.orders.length ? state.orders.map(order => `<article class="order-row"><span><strong>Order #${escapeHtml(order.orderId)}</strong><small>${formatDate(order.orderDate)}</small></span><span><strong>${money(order.totalAmount)}</strong><small>Total amount</small></span><span><strong>${escapeHtml(order.deliveryAddress || '—')}</strong><small>Delivery address</small></span><span><span class="status-pill">${escapeHtml(order.orderStatus)}</span><small>Current status</small></span></article>`).join('') : `<div class="empty-state"><span class="empty-state-icon">${icons.box}</span><h3>Wala ka pang orders</h3><p>Kapag nakapag-place ka na ng order, makikita mo rito ang status at detalye nito.</p><button class="button" type="button" data-action="shop">Browse products</button></div>`}</div></main></div>`;
   }
 
+  function profileView() {
+    const profile = state.profile || {};
+    const user = state.auth?.user || {};
+    const firstName = profile.firstName || user.firstName || '';
+    const lastName = profile.lastName || user.lastName || '';
+    const fullName = `${firstName} ${lastName}`.trim() || 'Store account';
+    const isAdmin = user.role === 'admin';
+    const rows = [
+      ['Email address', profile.email || user.email || '—'],
+      ['Phone number', profile.phoneNumber || 'Not provided'],
+      ['Delivery address', profile.address || 'Not provided'],
+      ['Account type', isAdmin ? `Administrator${profile.role ? ` · ${profile.role}` : ''}` : 'Customer'],
+    ];
+    return `<div class="workspace">${header()}<main id="main" class="shell profile-page"><button type="button" class="back-link" data-action="home">← Back to shop</button><h1 class="orders-title">My profile</h1>${state.loadingProfile ? '<div class="loading profile-loading">Loading your profile…</div>' : state.profileError ? `<div class="empty-state"><span class="empty-state-icon">${icons.shield}</span><h3>Could not load your profile</h3><p>${escapeHtml(state.profileError)}</p><button type="button" class="button" data-action="profile">Try again</button></div>` : `<section class="profile-card" aria-label="Account profile"><div class="profile-summary"><span class="avatar profile-avatar">${initials({ firstName, lastName })}</span><div><span class="eyebrow"><span class="eyebrow-dot"></span> ${isAdmin ? 'Administrator account' : 'Customer account'}</span><h2>${escapeHtml(fullName)}</h2><p>${escapeHtml(profile.email || user.email || '')}</p></div></div><dl class="profile-facts">${rows.map(([label, value]) => `<div class="profile-fact"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl></section><div class="profile-help"><span class="benefit-icon">${icons.shield}</span><p>Your account details are securely loaded from your signed-in store profile.</p></div>`}</main></div>`;
+  }
+
   function formatDate(date) {
     const parsed = new Date(date);
     return Number.isNaN(parsed.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(parsed);
@@ -160,6 +179,7 @@
     if (state.view === 'login') app.innerHTML = loginView();
     else if (state.view === 'register') app.innerHTML = registerView();
     else if (state.view === 'orders' && state.auth) app.innerHTML = ordersView();
+    else if (state.view === 'profile' && state.auth) app.innerHTML = profileView();
     else { state.view = 'store'; app.innerHTML = storeView(); }
   }
 
@@ -334,6 +354,24 @@
     finally { state.loadingOrders = false; render(); }
   }
 
+  async function loadProfile() {
+    if (!state.auth) { navigate('login'); return; }
+    state.view = 'profile';
+    state.loadingProfile = true;
+    state.profileError = '';
+    state.profile = null;
+    render();
+    try {
+      const data = await request('/auth/me');
+      state.profile = data?.profile || {};
+    } catch (error) {
+      state.profileError = error.message;
+    } finally {
+      state.loadingProfile = false;
+      render();
+    }
+  }
+
   async function logout() {
     try { await request('/auth/logout', { method: 'POST' }); } catch { /* Local session still needs to end if the API is unavailable. */ }
     clearAuth(); state.view = 'store'; render(); toast('Signed out successfully.');
@@ -352,6 +390,7 @@
     if (action === 'home' || action === 'shop') { navigate('store'); if (action === 'shop') setTimeout(() => document.querySelector('#products')?.scrollIntoView({ behavior: 'smooth' }), 0); }
     if (action === 'register' || action === 'login') navigate(action);
     if (action === 'orders') await loadOrders();
+    if (action === 'profile' || action === 'account') await loadProfile();
     if (action === 'cart') openCart();
     if (action === 'close-cart') closeCart();
     if (action === 'add') addToCart(actionElement.dataset.id);

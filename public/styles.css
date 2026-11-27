@@ -153,6 +153,21 @@ h1, h2, h3, p { margin-top: 0; }
 .user-chip { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--line); border-radius: 99px; background: white; font-size: 11px; font-weight: 700; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--green); background: var(--lime); font-size: 11px; font-weight: 800; }
 .orders-page { padding: 35px 0 70px; }
+.profile-page { padding: 35px 0 70px; }
+.profile-card { max-width: 760px; margin: 0 auto; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: white; box-shadow: 0 10px 30px rgba(25,45,34,.04); }
+.profile-summary { display: flex; align-items: center; gap: 18px; padding: 27px; background: linear-gradient(115deg,#eef3e9,#fff); border-bottom: 1px solid var(--line); }
+.profile-avatar { width: 62px; height: 62px; font-size: 18px; }
+.profile-summary h2 { margin: 8px 0 4px; font: 700 21px "Segoe UI",Arial,sans-serif; letter-spacing: -.6px; }
+.profile-summary p { margin: 0; color: var(--muted); font-size: 12px; }
+.profile-facts { margin: 0; padding: 4px 27px; }
+.profile-fact { display: grid; grid-template-columns: minmax(130px,.55fr) 1fr; gap: 20px; padding: 17px 0; border-bottom: 1px solid #edf0ec; font-size: 12px; }
+.profile-fact:last-child { border-bottom: 0; }
+.profile-fact dt { color: var(--muted); }
+.profile-fact dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.profile-help { max-width: 760px; margin: 14px auto 0; display: flex; align-items: center; gap: 11px; color: var(--muted); font-size: 11px; }
+.profile-help .benefit-icon { flex: 0 0 auto; }
+.profile-help p { margin: 0; }
+.profile-loading { max-width: 760px; margin: 0 auto; }
 .back-link { color: var(--green); font-size: 12px; font-weight: 700; cursor: pointer; border: 0; background: transparent; padding: 0; }
 .orders-title { margin: 20px 0 24px; font: 700 32px Manrope,sans-serif; letter-spacing: -1.5px; }
 .order-list { display: grid; gap: 12px; }
@@ -269,6 +284,9 @@ dialog::backdrop { background: rgba(15,26,19,.4); backdrop-filter: blur(3px); }
   .order-row { grid-template-columns: 1fr 1fr; }
   .order-row > :last-child { grid-column: 1/-1; }
   .orders-title { font-size: 27px; }
+  .profile-summary { padding: 20px; }
+  .profile-facts { padding-inline: 20px; }
+  .profile-fact { grid-template-columns: 1fr; gap: 5px; padding: 13px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
