@@ -28,6 +28,9 @@
     profile: null,
     profileError: '',
     loadingProfile: false,
+    profileEditing: false,
+    profileSaving: false,
+    profileSaveError: '',
     orders: [],
     loadingOrders: false,
     selectedOrder: null,
@@ -212,9 +215,11 @@
       ['Delivery address', profile.address || 'Not provided'],
       ['Account type', isAdmin ? `Administrator${profile.role ? ` · ${profile.role}` : ''}` : 'Customer'],
     ];
-    return `<div class="workspace">${header()}<main id="main" class="shell profile-page"><button type="button" class="back-link" data-action="home">← Back to shop</button><h1 class="orders-title">My profile</h1>${state.loadingProfile ? '<div class="loading profile-loading">Loading your profile…</div>' : state.profileError ? `<div class="empty-state"><span class="empty-state-icon">${icons.shield}</span><h3>Could not load your profile</h3><p>${escapeHtml(state.profileError)}</p><button type="button" class="button" data-action="profile">Try again</button></div>` : `<section class="profile-card" aria-label="Account profile"><div class="profile-summary"><span class="avatar profile-avatar">${initials({ firstName, lastName })}</span><div><span class="eyebrow"><span class="eyebrow-dot"></span> ${isAdmin ? 'Administrator account' : 'Customer account'}</span><h2>${escapeHtml(fullName)}</h2><p>${escapeHtml(profile.email || user.email || '')}</p></div></div><dl class="profile-facts">${rows.map(([label, value]) => `<div class="profile-fact"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl></section><div class="profile-help"><span class="benefit-icon">${icons.shield}</span><p>Your account details are securely loaded from your signed-in store profile.</p></div>`}</main></div>`;
+    const details = state.profileEditing && !isAdmin
+      ? `<form id="profile-edit-form" class="profile-edit-form" novalidate><div class="form-message ${state.profileSaveError ? 'show' : ''}" id="profile-edit-error" role="alert">${escapeHtml(state.profileSaveError)}</div><label class="field"><span class="field-label">Phone number <small>Optional</small></span><input name="phoneNumber" type="tel" inputmode="tel" autocomplete="tel" maxlength="13" placeholder="09171234567" value="${escapeHtml(profile.phoneNumber || '')}" /><small class="profile-field-hint">Use a Philippine mobile number, such as 09171234567 or +639171234567.</small></label><label class="field"><span class="field-label">Delivery address <small>Optional</small></span><textarea name="address" autocomplete="street-address" maxlength="255" rows="3" placeholder="House number, street, barangay, city">${escapeHtml(profile.address || '')}</textarea><small class="profile-field-hint">This address will be suggested at checkout. You can still change it for an individual order.</small></label><div class="profile-edit-actions"><button type="button" class="button button-light" data-action="cancel-profile-edit">Cancel</button><button type="submit" class="button" ${state.profileSaving ? 'disabled' : ''}>${state.profileSaving ? 'Saving…' : 'Save changes'}</button></div></form>`
+      : `<dl class="profile-facts">${rows.map(([label, value]) => `<div class="profile-fact"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>${!isAdmin ? '<div class="profile-card-actions"><button type="button" class="button button-light" data-action="edit-profile">Edit profile</button></div>' : ''}`;
+    return `<div class="workspace">${header()}<main id="main" class="shell profile-page"><button type="button" class="back-link" data-action="home">← Back to shop</button><h1 class="orders-title">My profile</h1>${state.loadingProfile ? '<div class="loading profile-loading">Loading your profile…</div>' : state.profileError ? `<div class="empty-state"><span class="empty-state-icon">${icons.shield}</span><h3>Could not load your profile</h3><p>${escapeHtml(state.profileError)}</p><button type="button" class="button" data-action="profile">Try again</button></div>` : `<section class="profile-card" aria-label="Account profile"><div class="profile-summary"><span class="avatar profile-avatar">${initials({ firstName, lastName })}</span><div><span class="eyebrow"><span class="eyebrow-dot"></span> ${isAdmin ? 'Administrator account' : 'Customer account'}</span><h2>${escapeHtml(fullName)}</h2><p>${escapeHtml(profile.email || user.email || '')}</p></div></div>${details}</section><div class="profile-help"><span class="benefit-icon">${icons.shield}</span><p>Your profile details are securely saved to your store account.</p></div>`}</main></div>`;
   }
-
   function formatDate(date) {
     const parsed = new Date(date);
     return Number.isNaN(parsed.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(parsed);
@@ -471,6 +476,8 @@
     state.view = 'profile';
     state.loadingProfile = true;
     state.profileError = '';
+    state.profileEditing = false;
+    state.profileSaveError = '';
     state.profile = null;
     render();
     try {
@@ -483,6 +490,54 @@
     } finally {
       state.loadingProfile = false;
       render();
+    }
+  }
+
+  async function saveProfile(form) {
+    const values = new FormData(form);
+    const phoneNumber = String(values.get('phoneNumber') || '').trim();
+    const address = String(values.get('address') || '').trim();
+    const button = form.querySelector('[type="submit"]');
+    const customerId = state.profile?.customerId || state.auth?.user?.id;
+    state.profileSaveError = '';
+    document.querySelector('#profile-edit-error')?.classList.remove('show');
+    if (phoneNumber && !/^(09|\+639)\d{9}$/.test(phoneNumber)) {
+      state.profileSaveError = 'Enter a valid Philippine mobile number, such as 09171234567.';
+      return showFormError('#profile-edit-error', state.profileSaveError);
+    }
+    if (address.length > 255) {
+      state.profileSaveError = 'The delivery address must be 255 characters or fewer.';
+      return showFormError('#profile-edit-error', state.profileSaveError);
+    }
+    if (!customerId) {
+      state.profileSaveError = 'Could not identify this customer account. Please sign in again.';
+      return showFormError('#profile-edit-error', state.profileSaveError);
+    }
+    state.profileSaving = true;
+    setLoading(button, true, 'Save changes');
+    try {
+      const updated = await request(`/customers/${encodeURIComponent(customerId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ phoneNumber: phoneNumber || null, address }),
+      });
+      state.profile = {
+        ...state.profile,
+        ...(updated || {}),
+        phoneNumber: updated?.phoneNumber ?? (phoneNumber || null),
+        address: updated?.address ?? address,
+      };
+      state.savedAddress = state.profile.address || '';
+      state.savedAddressLoaded = true;
+      state.profileEditing = false;
+      state.profileSaveError = '';
+      toast('Profile updated successfully.');
+    } catch (error) {
+      state.profileSaveError = error.message;
+      showFormError('#profile-edit-error', error.message);
+      setLoading(button, false, 'Save changes');
+    } finally {
+      state.profileSaving = false;
+      if (!state.profileEditing) render();
     }
   }
 
@@ -508,6 +563,8 @@
     if (action === 'orders') await loadOrders();
     if (action === 'view-order') await loadOrderDetails(actionElement.dataset.id);
     if (action === 'profile' || action === 'account') await loadProfile();
+    if (action === 'edit-profile') { state.profileEditing = true; state.profileSaveError = ''; render(); }
+    if (action === 'cancel-profile-edit') { state.profileEditing = false; state.profileSaveError = ''; render(); }
     if (action === 'cart') openCart();
     if (action === 'close-cart') closeCart();
     if (action === 'add') addToCart(actionElement.dataset.id);
@@ -538,6 +595,7 @@
   app.addEventListener('submit', event => {
     if (event.target.id === 'login-form') { event.preventDefault(); submitLogin(event.target); }
     if (event.target.id === 'register-form') { event.preventDefault(); submitRegister(event.target); }
+    if (event.target.id === 'profile-edit-form') { event.preventDefault(); saveProfile(event.target); }
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') { closeCart(); closeMobileMenu(); }

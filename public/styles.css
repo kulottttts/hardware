@@ -161,6 +161,12 @@ h1, h2, h3, p { margin-top: 0; }
 .profile-summary h2 { margin: 8px 0 4px; font: 700 21px "Segoe UI",Arial,sans-serif; letter-spacing: -.6px; }
 .profile-summary p { margin: 0; color: var(--muted); font-size: 12px; }
 .profile-facts { margin: 0; padding: 4px 27px; }
+.profile-card-actions { display: flex; justify-content: end; padding: 4px 27px 22px; }
+.profile-edit-form { padding: 8px 27px 24px; }
+.profile-edit-form textarea { display: block; width: 100%; min-height: 92px; resize: vertical; padding: 12px 13px; border: 1px solid #dde3dd; border-radius: 11px; color: var(--ink); background: white; font: inherit; font-size: 12px; transition: border .16s, box-shadow .16s; }
+.profile-edit-form textarea:focus { border-color: #75a381; box-shadow: 0 0 0 3px rgba(36,90,67,.09); outline: 0; }
+.profile-field-hint { display: block; margin-top: 6px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.profile-edit-actions { display: flex; justify-content: end; gap: 9px; margin-top: 21px; }
 .profile-fact { display: grid; grid-template-columns: minmax(130px,.55fr) 1fr; gap: 20px; padding: 17px 0; border-bottom: 1px solid #edf0ec; font-size: 12px; }
 .profile-fact:last-child { border-bottom: 0; }
 .profile-fact dt { color: var(--muted); }
@@ -349,6 +355,8 @@ dialog::backdrop { background: rgba(15,26,19,.4); backdrop-filter: blur(3px); }
   .profile-summary { padding: 20px; }
   .profile-facts { padding-inline: 20px; }
   .profile-fact { grid-template-columns: 1fr; gap: 5px; padding: 13px 0; }
+  .profile-edit-form { padding: 7px 20px 20px; }
+  .profile-card-actions { padding-inline: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
