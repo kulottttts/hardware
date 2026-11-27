@@ -22,6 +22,9 @@
     category: 'All categories',
     cart: readJson(localStorage.getItem('forge-cart'), []),
     auth: readAuth(),
+    savedAddress: '',
+    savedAddressLoaded: false,
+    loadingSavedAddress: false,
     profile: null,
     profileError: '',
     loadingProfile: false,
@@ -91,6 +94,10 @@
     localStorage.removeItem('forge-auth');
     sessionStorage.removeItem('forge-auth');
     state.auth = null;
+    state.profile = null;
+    state.savedAddress = '';
+    state.savedAddressLoaded = false;
+    state.loadingSavedAddress = false;
   }
 
   function brand(compact = false) {
@@ -174,7 +181,7 @@
   }
 
   function drawer() {
-    return `<div class="overlay" data-action="close-cart"></div><aside class="drawer" aria-label="Shopping cart" aria-hidden="true"><div class="drawer-head"><h2>Your cart <span class="cart-count-sub">(${cartCount()})</span></h2><button class="icon-button" type="button" aria-label="Close cart" data-action="close-cart">${icons.close}</button></div><div class="drawer-body">${state.cart.length ? state.cart.map(item => `<div class="cart-item"><span class="cart-thumb tone-${Number(item.id) % 4}">${productSymbol(item.category)}</span><div><strong>${escapeHtml(item.productName)}</strong><small>${money(item.price)} each</small><div class="quantity-controls"><button type="button" aria-label="Decrease quantity" data-action="quantity" data-id="${item.id}" data-delta="-1">−</button><span>${item.quantity}</span><button type="button" aria-label="Increase quantity" data-action="quantity" data-id="${item.id}" data-delta="1">+</button><button type="button" data-action="remove" data-id="${item.id}" aria-label="Remove ${escapeHtml(item.productName)}" class="text-button cart-remove">Remove</button></div></div><span class="cart-price">${money(Number(item.price) * item.quantity)}</span></div>`).join('') : `<div class="drawer-empty"><span class="empty-state-icon">${icons.bag}</span><strong>Wala pang laman ang cart</strong><p>Magdagdag ng produkto para makapagsimula.</p></div>`}</div>${state.cart.length ? `<div class="drawer-foot"><label for="delivery-address" class="field-label">Delivery address</label><input id="delivery-address" class="checkout-address" type="text" placeholder="Ilagay ang delivery address" minlength="5" maxlength="255" /><div class="total-row"><span>Estimated total</span><span>${money(cartTotal())}</span></div><button class="button button-full" type="button" data-action="checkout">${state.auth ? 'Place order' : 'Log in to checkout'}</button></div>` : ''}</aside><dialog id="info-dialog"><div class="dialog-content" id="dialog-content"></div></dialog>`;
+    return `<div class="overlay" data-action="close-cart"></div><aside class="drawer" aria-label="Shopping cart" aria-hidden="true"><div class="drawer-head"><h2>Your cart <span class="cart-count-sub">(${cartCount()})</span></h2><button class="icon-button" type="button" aria-label="Close cart" data-action="close-cart">${icons.close}</button></div><div class="drawer-body">${state.cart.length ? state.cart.map(item => `<div class="cart-item"><span class="cart-thumb tone-${Number(item.id) % 4}">${productSymbol(item.category)}</span><div><strong>${escapeHtml(item.productName)}</strong><small>${money(item.price)} each</small><div class="quantity-controls"><button type="button" aria-label="Decrease quantity" data-action="quantity" data-id="${item.id}" data-delta="-1">−</button><span>${item.quantity}</span><button type="button" aria-label="Increase quantity" data-action="quantity" data-id="${item.id}" data-delta="1">+</button><button type="button" data-action="remove" data-id="${item.id}" aria-label="Remove ${escapeHtml(item.productName)}" class="text-button cart-remove">Remove</button></div></div><span class="cart-price">${money(Number(item.price) * item.quantity)}</span></div>`).join('') : `<div class="drawer-empty"><span class="empty-state-icon">${icons.bag}</span><strong>Wala pang laman ang cart</strong><p>Magdagdag ng produkto para makapagsimula.</p></div>`}</div>${state.cart.length ? `<div class="drawer-foot"><label for="delivery-address" class="field-label">Delivery address</label><input id="delivery-address" class="checkout-address" type="text" value="${escapeHtml(state.savedAddress)}" placeholder="${state.loadingSavedAddress ? 'Loading saved address…' : 'Enter your delivery address'}" minlength="5" maxlength="255" autocomplete="street-address" /><small class="address-hint">${state.savedAddress ? 'Saved address filled in. You can change it for this order.' : 'Use your saved address or enter a delivery address.'}</small><div class="total-row"><span>Estimated total</span><span>${money(cartTotal())}</span></div><button class="button button-full" type="button" data-action="checkout">${state.auth ? 'Review order' : 'Log in to checkout'}</button></div>` : ''}</aside><dialog id="info-dialog"><div class="dialog-content" id="dialog-content"></div></dialog>`;
   }
 
   function ordersView() {
@@ -269,6 +276,44 @@
     const overlay = document.querySelector('.overlay');
     if (!drawerElement || !overlay) return;
     drawerElement.classList.add('open'); drawerElement.setAttribute('aria-hidden', 'false'); overlay.classList.add('open');
+    loadSavedAddress();
+  }
+
+  async function loadSavedAddress() {
+    if (!state.auth || state.savedAddressLoaded || state.loadingSavedAddress) return;
+    if (state.profile) {
+      state.savedAddress = state.profile.address || '';
+      state.savedAddressLoaded = true;
+      const field = document.querySelector('#delivery-address');
+    if (field && !field.dataset.edited) field.value = state.savedAddress;
+      const hint = document.querySelector('.address-hint');
+      if (hint) hint.textContent = state.savedAddress ? 'Saved address filled in. You can change it for this order.' : 'No saved address found. Enter a delivery address.';
+      return;
+    }
+    state.loadingSavedAddress = true;
+    const field = document.querySelector('#delivery-address');
+    const button = document.querySelector('[data-action="checkout"]');
+    if (field) field.placeholder = 'Loading saved address…';
+    if (button) { button.disabled = true; button.innerHTML = '<span class="spinner" aria-hidden="true"></span> Loading address…'; }
+    try {
+      const result = await request('/auth/me');
+      state.profile = result?.profile || null;
+      state.savedAddress = result?.profile?.address || '';
+    } catch {
+      state.savedAddress = '';
+    } finally {
+      state.savedAddressLoaded = true;
+      state.loadingSavedAddress = false;
+      const currentField = document.querySelector('#delivery-address');
+      if (currentField) {
+        currentField.placeholder = 'Enter your delivery address';
+        if (!currentField.dataset.edited && state.savedAddress) currentField.value = state.savedAddress;
+      }
+      const hint = document.querySelector('.address-hint');
+      if (hint) hint.textContent = state.savedAddress ? 'Saved address filled in. You can change it for this order.' : 'No saved address found. Enter a delivery address.';
+      const currentButton = document.querySelector('[data-action="checkout"]');
+      if (currentButton) { currentButton.disabled = false; currentButton.textContent = 'Review order'; }
+    }
   }
 
   function closeCart() {
@@ -363,25 +408,29 @@
 
   function confirmCheckout() {
     if (!state.auth) { closeCart(); state.view = 'login'; render(); toast('Please log in before placing an order.'); return; }
+    if (state.loadingSavedAddress) { toast('Please wait while we load your saved address.'); return; }
     const address = document.querySelector('#delivery-address')?.value.trim();
-    if (address && address.length < 5) { toast('Delivery address must be at least 5 characters.', 'error'); return; }
+    if (!address) { toast('Enter a delivery address before continuing.', 'error'); document.querySelector('#delivery-address')?.focus(); return; }
+    if (address.length < 5) { toast('Delivery address must be at least 5 characters.', 'error'); document.querySelector('#delivery-address')?.focus(); return; }
     const dialog = document.querySelector('#info-dialog');
     const content = document.querySelector('#dialog-content');
     if (!dialog || !content) return;
-    content.innerHTML = `<h2>Place this order?</h2><p>Your order total is <strong>${money(cartTotal())}</strong>. You can review its status from My orders after checkout.</p><div class="dialog-actions dialog-actions-split"><button type="button" class="button button-light" data-action="dismiss-dialog">Keep shopping</button><button type="button" class="button" data-action="confirm-checkout">Confirm order</button></div>`;
+    const items = state.cart.map(item => `<div class="checkout-review-item"><span>${escapeHtml(item.productName)} <small>× ${item.quantity}</small></span><strong>${money(Number(item.price) * item.quantity)}</strong></div>`).join('');
+    content.innerHTML = `<h2>Review your order</h2><p>Check your items and delivery address before placing the order.</p><div class="checkout-review-items">${items}</div><div class="checkout-review-total"><span>Order total</span><strong>${money(cartTotal())}</strong></div><div class="checkout-review-address"><span>Deliver to</span><strong>${escapeHtml(address)}</strong></div><div class="dialog-actions dialog-actions-split"><button type="button" class="button button-light" data-action="dismiss-dialog">Go back</button><button type="button" class="button" data-action="confirm-checkout">Place order</button></div>`;
     dialog.showModal();
   }
 
   async function checkout() {
     const address = document.querySelector('#delivery-address')?.value.trim();
+    if (!address || address.length < 5) { toast('Enter a valid delivery address before placing your order.', 'error'); document.querySelector('#info-dialog')?.close(); document.querySelector('#delivery-address')?.focus(); return; }
     const button = document.querySelector('[data-action="checkout"]');
-    setLoading(button, true, 'Place order');
+    setLoading(button, true, 'Review order');
     try {
-      const order = await request('/orders', { method: 'POST', body: JSON.stringify({ ...(address ? { deliveryAddress: address } : {}), items: state.cart.map(item => ({ productId: Number(item.id), quantity: item.quantity })) }) });
+      const order = await request('/orders', { method: 'POST', body: JSON.stringify({ deliveryAddress: address, items: state.cart.map(item => ({ productId: Number(item.id), quantity: item.quantity })) }) });
       state.cart = []; persistCart(); closeCart();
       toast(`Order #${order?.orderId ?? ''} placed successfully.`);
       await loadProducts();
-    } catch (error) { toast(error.message, 'error'); setLoading(button, false, 'Place order'); }
+    } catch (error) { toast(error.message, 'error'); setLoading(button, false, 'Review order'); }
   }
 
   async function loadOrders() {
@@ -427,6 +476,8 @@
     try {
       const data = await request('/auth/me');
       state.profile = data?.profile || {};
+      state.savedAddress = state.profile.address || '';
+      state.savedAddressLoaded = true;
     } catch (error) {
       state.profileError = error.message;
     } finally {
@@ -479,6 +530,7 @@
 
   app.addEventListener('input', event => {
     if (event.target.id === 'product-search') { state.query = event.target.value; syncProducts(); }
+    if (event.target.id === 'delivery-address') event.target.dataset.edited = 'true';
   });
   app.addEventListener('change', event => {
     if (event.target.id === 'category-filter') { state.category = event.target.value; syncProducts(); }

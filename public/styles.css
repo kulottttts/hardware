@@ -232,6 +232,7 @@ h1, h2, h3, p { margin-top: 0; }
 .drawer-foot { border-top: 1px solid var(--line); padding: 17px 22px 22px; }
 .total-row { display: flex; justify-content: space-between; margin-bottom: 15px; font-size: 12px; font-weight: 700; }
 .checkout-address { width: 100%; height: 42px; padding: 0 11px; margin: 0 0 11px; border: 1px solid var(--line); border-radius: 10px; font-size: 11px; }
+.address-hint { display: block; color: var(--muted); font-size: 9px; margin: -5px 0 13px; line-height: 1.4; }
 .drawer-empty { text-align: center; padding-top: 55px; color: var(--muted); font-size: 12px; }
 .drawer-empty .empty-state-icon { margin-bottom: 13px; }
 .toast-region { position: fixed; z-index: 30; right: 22px; bottom: 22px; display: grid; gap: 9px; }
@@ -255,6 +256,16 @@ dialog::backdrop { background: rgba(15,26,19,.4); backdrop-filter: blur(3px); }
 .product-detail-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
 .product-detail-facts dt { color: var(--muted); }
 .product-detail-facts dd { margin: 0; font-weight: 700; text-align: right; }
+.checkout-review-items { max-height: 220px; overflow-y: auto; margin: 16px 0; padding: 3px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.checkout-review-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; color: var(--ink); font-size: 11px; }
+.checkout-review-item small { color: var(--muted); font-size: 10px; }
+.checkout-review-item strong { white-space: nowrap; font-size: 11px; }
+.checkout-review-total { display: flex; justify-content: space-between; align-items: center; margin: 0 0 14px; font-size: 12px; }
+.checkout-review-total strong { font: 800 17px "Segoe UI",Arial,sans-serif; }
+.checkout-review-address { padding: 12px; border-radius: 11px; background: #f4f6f1; }
+.checkout-review-address span, .checkout-review-address strong { display: block; }
+.checkout-review-address span { color: var(--muted); margin-bottom: 5px; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; }
+.checkout-review-address strong { overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
