@@ -10,6 +10,7 @@
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 8 9 5 9-5M3 8v9l9 5 9-5V8M12 13v9"/></svg>',
+    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
   };
   const app = document.querySelector('#app');
   const toastRegion = document.querySelector('#toast-region');
@@ -98,7 +99,28 @@
 
   function header() {
     const user = state.auth?.user;
-    return `<header class="topbar"><div class="shell nav">${brand()}<nav class="nav-links" aria-label="Main navigation"><a href="#products" data-action="shop">Shop</a><a href="#benefits" data-action="benefits">Why Forge &amp; Field</a>${user ? '<a href="#orders" data-action="orders">My orders</a><a href="#profile" data-action="profile">My profile</a>' : ''}</nav><div class="nav-actions"><button class="icon-button" type="button" aria-label="Open shopping cart" data-action="cart">${icons.bag}<span class="cart-count">${cartCount()}</span></button>${user ? `<button class="user-chip" type="button" data-action="profile" aria-label="Open profile"><span class="avatar">${initials(user)}</span><span class="user-name">${escapeHtml(user.firstName || 'Account')}</span></button>` : '<button class="button button-light" type="button" data-action="login">Log in</button><button class="button" type="button" data-action="register">Create account</button>'}</div></div></header>`;
+    const mobileLinks = user
+      ? '<button type="button" class="mobile-menu-link" data-action="shop">Shop</button><button type="button" class="mobile-menu-link" data-action="benefits">Why Forge &amp; Field</button><button type="button" class="mobile-menu-link" data-action="orders">My orders</button><button type="button" class="mobile-menu-link" data-action="profile">My profile</button><button type="button" class="mobile-menu-link mobile-menu-signout" data-action="logout">Sign out</button>'
+      : '<button type="button" class="mobile-menu-link" data-action="shop">Shop</button><button type="button" class="mobile-menu-link" data-action="benefits">Why Forge &amp; Field</button><button type="button" class="mobile-menu-link" data-action="login">Log in</button><button type="button" class="mobile-menu-link mobile-menu-primary" data-action="register">Create account</button>';
+    return `<header class="topbar"><div class="shell nav">${brand()}<nav class="nav-links" aria-label="Main navigation"><a href="#products" data-action="shop">Shop</a><a href="#benefits" data-action="benefits">Why Forge &amp; Field</a>${user ? '<a href="#orders" data-action="orders">My orders</a><a href="#profile" data-action="profile">My profile</a>' : ''}</nav><div class="nav-actions"><button class="icon-button mobile-menu-toggle" type="button" aria-label="Open navigation menu" aria-controls="mobile-menu" aria-expanded="false" data-action="mobile-menu">${icons.menu}</button><button class="icon-button" type="button" aria-label="Open shopping cart" data-action="cart">${icons.bag}<span class="cart-count">${cartCount()}</span></button>${user ? `<button class="user-chip" type="button" data-action="profile" aria-label="Open profile"><span class="avatar">${initials(user)}</span><span class="user-name">${escapeHtml(user.firstName || 'Account')}</span></button>` : '<button class="button button-light" type="button" data-action="login">Log in</button><button class="button" type="button" data-action="register">Create account</button>'}</div></div><nav class="mobile-menu" id="mobile-menu" aria-label="Mobile navigation" hidden>${mobileLinks}</nav></header>`;
+  }
+
+  function toggleMobileMenu() {
+    const menu = document.querySelector('#mobile-menu');
+    const button = document.querySelector('.mobile-menu-toggle');
+    if (!menu || !button) return;
+    menu.hidden = !menu.hidden;
+    button.setAttribute('aria-expanded', String(!menu.hidden));
+    button.setAttribute('aria-label', menu.hidden ? 'Open navigation menu' : 'Close navigation menu');
+  }
+
+  function closeMobileMenu() {
+    const menu = document.querySelector('#mobile-menu');
+    const button = document.querySelector('.mobile-menu-toggle');
+    if (!menu || !button) return;
+    menu.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-label', 'Open navigation menu');
   }
 
   function initials(user) {
@@ -428,6 +450,8 @@
     const actionElement = event.target.closest('[data-action]');
     if (!actionElement) return;
     const action = actionElement.dataset.action;
+    if (action !== 'mobile-menu') closeMobileMenu();
+    if (action === 'mobile-menu') { toggleMobileMenu(); return; }
     if (action === 'home' || action === 'shop') { navigate('store'); if (action === 'shop') setTimeout(() => document.querySelector('#products')?.scrollIntoView({ behavior: 'smooth' }), 0); }
     if (action === 'register' || action === 'login') navigate(action);
     if (action === 'orders') await loadOrders();
@@ -464,7 +488,10 @@
     if (event.target.id === 'register-form') { event.preventDefault(); submitRegister(event.target); }
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') closeCart();
+    if (event.key === 'Escape') { closeCart(); closeMobileMenu(); }
+  });
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.topbar')) closeMobileMenu();
   });
 
   state.view = state.auth ? 'store' : 'store';
