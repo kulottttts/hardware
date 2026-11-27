@@ -26,6 +26,11 @@
     loadingProfile: false,
     orders: [],
     loadingOrders: false,
+    selectedOrder: null,
+    orderItems: [],
+    orderPayments: [],
+    loadingOrderDetails: false,
+    orderDetailsError: '',
   };
 
   function readJson(value, fallback) {
@@ -151,7 +156,18 @@
   }
 
   function ordersView() {
-    return `<div class="workspace">${header()}<main id="main" class="shell orders-page"><button type="button" class="back-link" data-action="home">← Back to shop</button><h1 class="orders-title">My orders</h1><div class="order-list">${state.loadingOrders ? '<div class="loading">Loading your orders…</div>' : state.orders.length ? state.orders.map(order => `<article class="order-row"><span><strong>Order #${escapeHtml(order.orderId)}</strong><small>${formatDate(order.orderDate)}</small></span><span><strong>${money(order.totalAmount)}</strong><small>Total amount</small></span><span><strong>${escapeHtml(order.deliveryAddress || '—')}</strong><small>Delivery address</small></span><span><span class="status-pill">${escapeHtml(order.orderStatus)}</span><small>Current status</small></span></article>`).join('') : `<div class="empty-state"><span class="empty-state-icon">${icons.box}</span><h3>Wala ka pang orders</h3><p>Kapag nakapag-place ka na ng order, makikita mo rito ang status at detalye nito.</p><button class="button" type="button" data-action="shop">Browse products</button></div>`}</div></main></div>`;
+    return `<div class="workspace">${header()}<main id="main" class="shell orders-page"><button type="button" class="back-link" data-action="home">← Back to shop</button><h1 class="orders-title">My orders</h1><div class="order-list">${state.loadingOrders ? '<div class="loading">Loading your orders…</div>' : state.orders.length ? state.orders.map(order => `<article class="order-row"><span><strong>Order #${escapeHtml(order.orderId)}</strong><small>${formatDate(order.orderDate)}</small></span><span><strong>${money(order.totalAmount)}</strong><small>Total amount</small></span><span><strong>${escapeHtml(order.deliveryAddress || '—')}</strong><small>Delivery address</small></span><span><span class="status-pill">${escapeHtml(order.orderStatus)}</span><small>Current status</small></span><button type="button" class="button button-light order-view-button" data-action="view-order" data-id="${escapeHtml(order.orderId)}">View details</button></article>`).join('') : `<div class="empty-state"><span class="empty-state-icon">${icons.box}</span><h3>Wala ka pang orders</h3><p>Kapag nakapag-place ka na ng order, makikita mo rito ang status at detalye nito.</p><button class="button" type="button" data-action="shop">Browse products</button></div>`}</div></main></div>`;
+  }
+
+  function orderDetailsView() {
+    const order = state.selectedOrder || {};
+    const orderContent = state.orderDetailsError
+      ? `<div class="empty-state"><span class="empty-state-icon">${icons.box}</span><h3>Could not load order details</h3><p>${escapeHtml(state.orderDetailsError)}</p><button type="button" class="button" data-action="view-order" data-id="${escapeHtml(order.orderId)}">Try again</button></div>`
+      : state.loadingOrderDetails
+        ? '<div class="loading">Loading order details…</div>'
+        : `<section class="order-detail-section"><div class="order-detail-section-head"><div><h2>Items in this order</h2><p>${state.orderItems.length} ${state.orderItems.length === 1 ? 'item' : 'items'}</p></div></div>${state.orderItems.length ? `<div class="order-lines"><div class="order-line order-line-head"><span>Product</span><span>Unit price</span><span>Qty</span><span>Subtotal</span></div>${state.orderItems.map(item => `<div class="order-line"><span class="order-product-name"><strong>${escapeHtml(item.product?.productName || `Product #${item.productId}`)}</strong><small>${escapeHtml(item.product?.category || `Product ID ${item.productId}`)}</small></span><span>${money(item.unitPrice)}</span><span>${Number(item.quantity)}</span><strong>${money(item.subtotal)}</strong></div>`).join('')}</div>` : '<div class="order-sub-empty">No item details were returned for this order.</div>'}</section>
+        <section class="order-detail-section"><div class="order-detail-section-head"><div><h2>Payments</h2><p>Payment method and status for this order</p></div></div>${state.orderPayments.length ? `<div class="payment-list">${state.orderPayments.map(payment => `<article class="payment-row"><span class="payment-symbol">${icons.shield}</span><span class="payment-method"><strong>${escapeHtml(payment.paymentMethod)}</strong><small>${payment.paymentDate ? formatDate(payment.paymentDate) : 'Awaiting verification'}</small></span><span class="status-pill">${escapeHtml(payment.paymentStatus)}</span><strong class="payment-amount">${money(payment.amount)}</strong>${payment.referenceNumber ? `<small class="payment-reference">Ref. ${escapeHtml(payment.referenceNumber)}</small>` : ''}</article>`).join('')}</div>` : '<div class="order-sub-empty">No payments have been recorded for this order.</div>'}</section>`;
+    return `<div class="workspace">${header()}<main id="main" class="shell orders-page order-details-page"><button type="button" class="back-link" data-action="orders">← Back to my orders</button><div class="order-detail-heading"><div><span class="eyebrow"><span class="eyebrow-dot"></span> Order details</span><h1 class="orders-title">Order #${escapeHtml(order.orderId || '')}</h1><p class="order-detail-date">Placed ${formatDate(order.orderDate)}</p></div><span class="status-pill order-status-large">${escapeHtml(order.orderStatus || '')}</span></div><section class="order-summary-card"><div><span>Total amount</span><strong>${money(order.totalAmount)}</strong></div><div><span>Delivery address</span><strong>${escapeHtml(order.deliveryAddress || '—')}</strong></div></section>${orderContent}</main></div>`;
   }
 
   function profileView() {
@@ -179,6 +195,7 @@
     if (state.view === 'login') app.innerHTML = loginView();
     else if (state.view === 'register') app.innerHTML = registerView();
     else if (state.view === 'orders' && state.auth) app.innerHTML = ordersView();
+    else if (state.view === 'order-details' && state.auth) app.innerHTML = orderDetailsView();
     else if (state.view === 'profile' && state.auth) app.innerHTML = profileView();
     else { state.view = 'store'; app.innerHTML = storeView(); }
   }
@@ -354,6 +371,30 @@
     finally { state.loadingOrders = false; render(); }
   }
 
+  async function loadOrderDetails(id) {
+    if (!state.auth) { navigate('login'); return; }
+    state.selectedOrder = state.orders.find(order => String(order.orderId) === String(id)) || state.selectedOrder || { orderId: id };
+    state.view = 'order-details';
+    state.loadingOrderDetails = true;
+    state.orderDetailsError = '';
+    state.orderItems = [];
+    state.orderPayments = [];
+    render();
+    try {
+      const [detailsResult, paymentsResult] = await Promise.all([
+        request(`/orders/${encodeURIComponent(id)}/order-details?page=1&limit=100`),
+        request(`/orders/${encodeURIComponent(id)}/payments?page=1&limit=100`),
+      ]);
+      state.orderItems = Array.isArray(detailsResult) ? detailsResult : detailsResult?.items || [];
+      state.orderPayments = Array.isArray(paymentsResult) ? paymentsResult : paymentsResult?.items || [];
+    } catch (error) {
+      state.orderDetailsError = error.message;
+    } finally {
+      state.loadingOrderDetails = false;
+      render();
+    }
+  }
+
   async function loadProfile() {
     if (!state.auth) { navigate('login'); return; }
     state.view = 'profile';
@@ -390,6 +431,7 @@
     if (action === 'home' || action === 'shop') { navigate('store'); if (action === 'shop') setTimeout(() => document.querySelector('#products')?.scrollIntoView({ behavior: 'smooth' }), 0); }
     if (action === 'register' || action === 'login') navigate(action);
     if (action === 'orders') await loadOrders();
+    if (action === 'view-order') await loadOrderDetails(actionElement.dataset.id);
     if (action === 'profile' || action === 'account') await loadProfile();
     if (action === 'cart') openCart();
     if (action === 'close-cart') closeCart();
