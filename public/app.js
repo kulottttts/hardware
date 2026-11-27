@@ -114,7 +114,7 @@
 
   function productCard(product, index) {
     const out = Number(product.stockQuantity) <= 0;
-    return `<article class="product-card"><div class="product-art tone-${index % 4}" aria-hidden="true"><span>${productSymbol(product.category)}</span></div><div class="product-content"><span class="product-category">${escapeHtml(product.category)}</span><h3>${escapeHtml(product.productName)}</h3><p class="product-description">${escapeHtml(product.description || 'Reliable quality for your everyday project.')}</p><div class="product-bottom"><div><div class="price">${money(product.price)}</div><div class="stock ${out ? 'stock-out' : ''}">${out ? 'Out of stock' : `${Number(product.stockQuantity)} in stock`}</div></div><button class="button add-button" type="button" aria-label="Add ${escapeHtml(product.productName)} to cart" data-action="add" data-id="${product.productId}" ${out ? 'disabled' : ''}>${icons.plus}</button></div></div></article>`;
+    return `<article class="product-card"><div class="product-art tone-${index % 4}" aria-hidden="true"><span>${productSymbol(product.category)}</span></div><div class="product-content"><span class="product-category">${escapeHtml(product.category)}</span><h3><button class="product-title-button" type="button" data-action="details" data-id="${product.productId}">${escapeHtml(product.productName)}</button></h3><p class="product-description">${escapeHtml(product.description || 'Reliable quality for your everyday project.')}</p><div class="product-bottom"><div><div class="price">${money(product.price)}</div><div class="stock ${out ? 'stock-out' : ''}">${out ? 'Out of stock' : `${Number(product.stockQuantity)} in stock`}</div></div><button class="button add-button" type="button" aria-label="Add ${escapeHtml(product.productName)} to cart" data-action="add" data-id="${product.productId}" ${out ? 'disabled' : ''}>${icons.plus}</button></div></div></article>`;
   }
 
   function visibleProducts() {
@@ -144,7 +144,7 @@
   }
 
   function drawer() {
-    return `<div class="overlay" data-action="close-cart"></div><aside class="drawer" aria-label="Shopping cart" aria-hidden="true"><div class="drawer-head"><h2>Your cart <span class="cart-count-sub">(${cartCount()})</span></h2><button class="icon-button" type="button" aria-label="Close cart" data-action="close-cart">${icons.close}</button></div><div class="drawer-body">${state.cart.length ? state.cart.map(item => `<div class="cart-item"><span class="cart-thumb tone-${Number(item.id) % 4}">${productSymbol(item.category)}</span><div><strong>${escapeHtml(item.productName)}</strong><small>${money(item.price)} each</small><div class="quantity-controls"><button type="button" aria-label="Decrease quantity" data-action="quantity" data-id="${item.id}" data-delta="-1">−</button><span>${item.quantity}</span><button type="button" aria-label="Increase quantity" data-action="quantity" data-id="${item.id}" data-delta="1">+</button><button class="text-button" type="button" data-action="remove" data-id="${item.id}" aria-label="Remove ${escapeHtml(item.productName)}" class="text-button cart-remove">Remove</button></div></div><span class="cart-price">${money(Number(item.price) * item.quantity)}</span></div>`).join('') : `<div class="drawer-empty"><span class="empty-state-icon">${icons.bag}</span><strong>Wala pang laman ang cart</strong><p>Magdagdag ng produkto para makapagsimula.</p></div>`}</div>${state.cart.length ? `<div class="drawer-foot"><label for="delivery-address" class="field-label">Delivery address</label><input id="delivery-address" class="checkout-address" type="text" placeholder="Ilagay ang delivery address" minlength="5" maxlength="255" /><div class="total-row"><span>Estimated total</span><span>${money(cartTotal())}</span></div><button class="button button-full" type="button" data-action="checkout">${state.auth ? 'Place order' : 'Log in to checkout'}</button></div>` : ''}</aside><dialog id="info-dialog"><div class="dialog-content" id="dialog-content"></div></dialog>`;
+    return `<div class="overlay" data-action="close-cart"></div><aside class="drawer" aria-label="Shopping cart" aria-hidden="true"><div class="drawer-head"><h2>Your cart <span class="cart-count-sub">(${cartCount()})</span></h2><button class="icon-button" type="button" aria-label="Close cart" data-action="close-cart">${icons.close}</button></div><div class="drawer-body">${state.cart.length ? state.cart.map(item => `<div class="cart-item"><span class="cart-thumb tone-${Number(item.id) % 4}">${productSymbol(item.category)}</span><div><strong>${escapeHtml(item.productName)}</strong><small>${money(item.price)} each</small><div class="quantity-controls"><button type="button" aria-label="Decrease quantity" data-action="quantity" data-id="${item.id}" data-delta="-1">−</button><span>${item.quantity}</span><button type="button" aria-label="Increase quantity" data-action="quantity" data-id="${item.id}" data-delta="1">+</button><button type="button" data-action="remove" data-id="${item.id}" aria-label="Remove ${escapeHtml(item.productName)}" class="text-button cart-remove">Remove</button></div></div><span class="cart-price">${money(Number(item.price) * item.quantity)}</span></div>`).join('') : `<div class="drawer-empty"><span class="empty-state-icon">${icons.bag}</span><strong>Wala pang laman ang cart</strong><p>Magdagdag ng produkto para makapagsimula.</p></div>`}</div>${state.cart.length ? `<div class="drawer-foot"><label for="delivery-address" class="field-label">Delivery address</label><input id="delivery-address" class="checkout-address" type="text" placeholder="Ilagay ang delivery address" minlength="5" maxlength="255" /><div class="total-row"><span>Estimated total</span><span>${money(cartTotal())}</span></div><button class="button button-full" type="button" data-action="checkout">${state.auth ? 'Place order' : 'Log in to checkout'}</button></div>` : ''}</aside><dialog id="info-dialog"><div class="dialog-content" id="dialog-content"></div></dialog>`;
   }
 
   function ordersView() {
@@ -224,6 +224,21 @@
     if (!dialog || !content) return;
     content.innerHTML = `<h2>${title}</h2>${body}<div class="dialog-actions"><button type="button" class="button" data-action="dismiss-dialog">Got it</button></div>`;
     dialog.showModal();
+  }
+
+  async function openProductDetails(id) {
+    const dialog = document.querySelector('#info-dialog');
+    const content = document.querySelector('#dialog-content');
+    if (!dialog || !content) return;
+    content.innerHTML = '<div class="loading">Loading product details…</div>';
+    dialog.showModal();
+    try {
+      const product = await request(`/products/${encodeURIComponent(id)}`);
+      const inStock = Number(product.stockQuantity) > 0;
+      content.innerHTML = `<div class="product-detail-art">${productSymbol(product.category)}</div><span class="product-category">${escapeHtml(product.category)}</span><h2 class="product-detail-title">${escapeHtml(product.productName)}</h2><p>${escapeHtml(product.description || 'No additional description is available for this product.')}</p><dl class="product-detail-facts"><div><dt>Price</dt><dd>${money(product.price)}</dd></div><div><dt>Availability</dt><dd class="${inStock ? '' : 'stock-out'}">${inStock ? `${Number(product.stockQuantity)} in stock` : 'Out of stock'}</dd></div><div><dt>Product ID</dt><dd>#${escapeHtml(product.productId)}</dd></div></dl><div class="dialog-actions dialog-actions-split"><button type="button" class="button button-light" data-action="dismiss-dialog">Close</button><button type="button" class="button" data-action="add-detail" data-id="${escapeHtml(product.productId)}" ${inStock ? '' : 'disabled'}>${inStock ? 'Add to cart' : 'Out of stock'}</button></div>`;
+    } catch (error) {
+      content.innerHTML = `<h2>Could not load product</h2><p>${escapeHtml(error.message)}</p><div class="dialog-actions"><button type="button" class="button" data-action="dismiss-dialog">Close</button></div>`;
+    }
   }
 
   function showFormError(id, message) {
@@ -340,6 +355,8 @@
     if (action === 'cart') openCart();
     if (action === 'close-cart') closeCart();
     if (action === 'add') addToCart(actionElement.dataset.id);
+    if (action === 'details') await openProductDetails(actionElement.dataset.id);
+    if (action === 'add-detail') { const id = actionElement.dataset.id; document.querySelector('#info-dialog')?.close(); addToCart(id); }
     if (action === 'quantity') changeQuantity(actionElement.dataset.id, actionElement.dataset.delta);
     if (action === 'remove') { state.cart = state.cart.filter(item => String(item.id) !== String(actionElement.dataset.id)); persistCart(); render(); openCart(); }
     if (action === 'checkout') confirmCheckout();
