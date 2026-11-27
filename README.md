@@ -36,6 +36,12 @@ On Windows Command Prompt, use `copy .env.example .env` in place of `cp`.
 2. `npm run seed` **creates the database automatically** (`hardware_store_db`), drops and recreates all tables, adds the CHECK constraints, and loads sample data. Run it again any time you want to reset the data.
 3. `npm run start:dev` starts the API at **http://localhost:3000/api/v1**.
 
+### Storefront frontend
+
+The responsive storefront is served by the same Nest application. After starting the server, open **http://localhost:3000/**. It loads products from the existing API and supports customer registration, login, cart checkout, and order history. The API routes and business logic are unchanged.
+
+The current API signs in with email and password, and its registration fields are first name, last name, email, and password. It does not provide username sign-in or password reset; the frontend shows an explanatory message for password reset requests.
+
 If you start the server before seeding, it creates the empty tables for you. Seed afterwards to get sample data.
 
 ### Environment variables (`.env`)

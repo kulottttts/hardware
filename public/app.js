@@ -1,0 +1,375 @@
+(() => {
+  const API_BASE = `${window.location.origin}/api/v1`;
+  const icons = {
+    bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l1 12H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg>',
+    tool: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.7 6.3 3-3 3 3-3 3M13.3 7.7 4 17a2.1 2.1 0 0 0 3 3l9.3-9.3"/><path d="m11 10 3 3"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
+    truck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h11v11H3zM14 10h4l3 3v4h-7z"/><circle cx="7.5" cy="18" r="1.7"/><circle cx="17.5" cy="18" r="1.7"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 8 9 5 9-5M3 8v9l9 5 9-5V8M12 13v9"/></svg>',
+  };
+  const app = document.querySelector('#app');
+  const toastRegion = document.querySelector('#toast-region');
+  const state = {
+    view: 'store',
+    products: [],
+    loadingProducts: true,
+    query: '',
+    category: 'All categories',
+    cart: readJson(localStorage.getItem('forge-cart'), []),
+    auth: readAuth(),
+    orders: [],
+    loadingOrders: false,
+  };
+
+  function readJson(value, fallback) {
+    try { return value ? JSON.parse(value) : fallback; } catch { return fallback; }
+  }
+
+  function readAuth() {
+    const saved = readJson(localStorage.getItem('forge-auth') || sessionStorage.getItem('forge-auth'), null);
+    return saved?.accessToken ? saved : null;
+  }
+
+  function escapeHtml(value = '') {
+    return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  }
+
+  function money(value) {
+    return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 2 }).format(Number(value) || 0);
+  }
+
+  function toast(message, kind = 'success') {
+    const node = document.createElement('div');
+    node.className = `toast ${kind === 'error' ? 'error' : ''}`;
+    node.innerHTML = `<span class="toast-mark" aria-hidden="true">${kind === 'error' ? '!' : '✓'}</span><span>${escapeHtml(message)}</span>`;
+    toastRegion.append(node);
+    window.setTimeout(() => node.remove(), 4200);
+  }
+
+  async function request(path, options = {}) {
+    const headers = { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(state.auth ? { Authorization: `Bearer ${state.auth.accessToken}` } : {}), ...options.headers };
+    let response;
+    try {
+      response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    } catch {
+      throw new Error('Hindi maabot ang API. Tiyaking tumatakbo ang server sa port 3000.');
+    }
+    if (response.status === 401 && path !== '/auth/login') {
+      clearAuth();
+      if (state.view !== 'login') render();
+    }
+    const raw = await response.text();
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : null; } catch { data = raw; }
+    if (!response.ok) {
+      const message = Array.isArray(data?.message) ? data.message.join(' ') : data?.message || data?.errors?.[0] || 'Hindi natuloy ang request. Subukan muli.';
+      throw new Error(message);
+    }
+    return data;
+  }
+
+  function setAuth(auth, remember) {
+    clearAuth();
+    state.auth = auth;
+    (remember ? localStorage : sessionStorage).setItem('forge-auth', JSON.stringify(auth));
+  }
+
+  function clearAuth() {
+    localStorage.removeItem('forge-auth');
+    sessionStorage.removeItem('forge-auth');
+    state.auth = null;
+  }
+
+  function brand(compact = false) {
+    return `<a class="brand ${compact ? 'brand-compact' : ''}" href="#home" data-action="home"><span class="brand-mark">${icons.tool}</span><span>Forge <span class="brand-soft">&amp; Field</span></span></a>`;
+  }
+
+  function header() {
+    const user = state.auth?.user;
+    return `<header class="topbar"><div class="shell nav">${brand()}<nav class="nav-links" aria-label="Main navigation"><a href="#products" data-action="shop">Shop</a><a href="#benefits" data-action="benefits">Why Forge &amp; Field</a>${user ? '<a href="#orders" data-action="orders">My orders</a>' : ''}</nav><div class="nav-actions"><button class="icon-button" type="button" aria-label="Open shopping cart" data-action="cart">${icons.bag}<span class="cart-count">${cartCount()}</span></button>${user ? `<button class="user-chip" type="button" data-action="account" aria-label="Open account menu"><span class="avatar">${initials(user)}</span><span class="user-name">${escapeHtml(user.firstName || 'Account')}</span></button>` : '<button class="button button-light" type="button" data-action="login">Log in</button><button class="button" type="button" data-action="register">Create account</button>'}</div></div></header>`;
+  }
+
+  function initials(user) {
+    return `${user?.firstName?.[0] || 'F'}${user?.lastName?.[0] || ''}`.toUpperCase();
+  }
+
+  function productSymbol(category) {
+    const key = String(category || '').toLowerCase();
+    if (key.includes('paint')) return '🪣';
+    if (key.includes('plumb')) return '🔧';
+    if (key.includes('elect')) return '💡';
+    if (key.includes('lumber') || key.includes('construction')) return '🧱';
+    if (key.includes('fastener')) return '🔩';
+    if (key.includes('power')) return '🛠️';
+    if (key.includes('tool')) return '🔨';
+    return '🧰';
+  }
+
+  function cartCount() { return state.cart.reduce((sum, item) => sum + item.quantity, 0); }
+  function cartTotal() { return state.cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0); }
+
+  function productCard(product, index) {
+    const out = Number(product.stockQuantity) <= 0;
+    return `<article class="product-card"><div class="product-art tone-${index % 4}" aria-hidden="true"><span>${productSymbol(product.category)}</span></div><div class="product-content"><span class="product-category">${escapeHtml(product.category)}</span><h3>${escapeHtml(product.productName)}</h3><p class="product-description">${escapeHtml(product.description || 'Reliable quality for your everyday project.')}</p><div class="product-bottom"><div><div class="price">${money(product.price)}</div><div class="stock ${out ? 'stock-out' : ''}">${out ? 'Out of stock' : `${Number(product.stockQuantity)} in stock`}</div></div><button class="button add-button" type="button" aria-label="Add ${escapeHtml(product.productName)} to cart" data-action="add" data-id="${product.productId}" ${out ? 'disabled' : ''}>${icons.plus}</button></div></div></article>`;
+  }
+
+  function visibleProducts() {
+    const query = state.query.trim().toLowerCase();
+    return state.products.filter(product => {
+      const matchesQuery = !query || `${product.productName} ${product.category} ${product.description || ''}`.toLowerCase().includes(query);
+      const matchesCategory = state.category === 'All categories' || product.category === state.category;
+      return matchesQuery && matchesCategory;
+    });
+  }
+
+  function storeView() {
+    const categories = [...new Set(state.products.map(product => product.category))].sort();
+    return `<div class="workspace">${header()}<main id="main" class="shell"><section class="hero" aria-labelledby="hero-title"><div class="hero-copy"><span class="eyebrow"><span class="eyebrow-dot"></span> Built for the work ahead</span><h1 id="hero-title">Make room for your next big idea.</h1><p>Dependable tools, materials, and everyday essentials for projects that make a difference.</p><div class="hero-actions"><a class="button" href="#products" data-action="shop">Explore the shop <span aria-hidden="true">→</span></a><button class="button button-quiet" type="button" data-action="about">Our promise</button></div><div class="trust-note">${icons.check}<span>Quality gear. Fair prices. Made for real life.</span></div></div><div class="hero-art" aria-hidden="true"><div class="hero-blob"></div><span class="hero-tool">🛠️</span><div class="floating-card"><span class="floating-icon">${icons.check}</span><span><strong>Ready when you are</strong><small>Shop reliable essentials</small></span></div></div></section><section id="products" aria-labelledby="products-title"><div class="section-head"><div><span class="eyebrow"><span class="eyebrow-dot"></span> The essentials</span><h2 id="products-title">Find what you need</h2><p>Good tools make good work feel easier.</p></div><div class="product-tools"><label class="search-box">${icons.search}<input type="search" id="product-search" placeholder="Search products" aria-label="Search products" value="${escapeHtml(state.query)}" /></label><label><span class="sr-only">Filter by category</span><select id="category-filter" class="filter-select"><option>All categories</option>${categories.map(category => `<option value="${escapeHtml(category)}" ${state.category === category ? 'selected' : ''}>${escapeHtml(category)}</option>`).join('')}</select></label></div></div><div class="product-grid" id="product-grid">${state.loadingProducts ? '<div class="loading">Loading the shop…</div>' : visibleProducts().length ? visibleProducts().map(productCard).join('') : `<div class="empty-state"><span class="empty-state-icon">${icons.search}</span><h3>Walang nahanap na produkto</h3><p>Subukan ang ibang search o piliin ang lahat ng categories.</p><button class="button button-light" type="button" data-action="clear-filter">I-clear ang filter</button></div>`}</div></section><section class="benefits" id="benefits" aria-label="Our service benefits"><div class="benefit"><span class="benefit-icon">${icons.truck}</span><span><strong>Convenient ordering</strong><small>Place your order in a few clicks</small></span></div><div class="benefit"><span class="benefit-icon">${icons.shield}</span><span><strong>Built on trust</strong><small>Secure accounts and clear order updates</small></span></div><div class="benefit"><span class="benefit-icon">${icons.tool}</span><span><strong>Project ready</strong><small>Everyday supplies for every task</small></span></div></section></main><footer class="footer"><div class="shell footer-inner"><span>${brand(true)}</span><span>Hardware for every project. © ${new Date().getFullYear()} Forge &amp; Field.</span></div></footer>${drawer()}</div>`;
+  }
+
+  function aside(copyTitle, copyText) {
+    return `<aside class="auth-aside">${brand()}<div class="aside-copy"><span class="eyebrow"><span class="eyebrow-dot"></span> Forge &amp; Field</span><h1>${copyTitle}</h1><p>${copyText}</p><div class="aside-perks"><span>${icons.check} Quality essentials</span><span>${icons.check} Simple ordering</span></div></div><div class="aside-foot">A good project starts with the right tools.</div></aside>`;
+  }
+
+  function loginView() {
+    return `<main id="main" class="auth-page">${aside('Good to have you back.', 'Sign in to pick up where you left off and keep your next project moving.') }<section class="auth-main"><div class="auth-form-wrap">${brand()}<h2>Welcome back</h2><p class="auth-subtitle">Enter your account details to sign in.</p><form id="login-form" novalidate><div class="form-message" id="login-error" role="alert"></div><label class="field"><span class="field-label">Email address</span><input name="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="100" /></label><label class="field"><span class="field-label">Password</span><span class="password-wrap"><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required /><button class="show-password" type="button" data-action="toggle-password">Show</button></span></label><div class="auth-options"><label class="check-line"><input name="remember" type="checkbox" /> Remember me</label><button class="text-button" type="button" data-action="forgot">Forgot password?</button></div><button class="button button-full auth-submit" type="submit">Log in</button></form><p class="auth-switch">New to Forge &amp; Field? <button class="text-button" type="button" data-action="register">Create an account</button></p><div class="auth-note">${icons.shield}<span>Your sign-in is securely handled by your store account.</span></div></div></section></main>`;
+  }
+
+  function registerView() {
+    return `<main id="main" class="auth-page">${aside('Start something great.', 'Create your customer account to save time at checkout and keep track of your orders.') }<section class="auth-main"><div class="auth-form-wrap">${brand()}<h2>Create your account</h2><p class="auth-subtitle">A few details and you’re ready to get started.</p><form id="register-form" novalidate><div class="form-message" id="register-error" role="alert"></div><label class="field"><span class="field-label">Full name</span><input name="fullName" type="text" autocomplete="name" placeholder="e.g. Alex Santos" required maxlength="101" /></label><label class="field"><span class="field-label">Email address</span><input name="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="100" /></label><label class="field"><span class="field-label">Password</span><span class="password-wrap"><input name="password" type="password" autocomplete="new-password" placeholder="Create a strong password" required /><button class="show-password" type="button" data-action="toggle-password">Show</button></span></label><label class="field"><span class="field-label">Confirm password</span><span class="password-wrap"><input name="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter your password again" required /><button class="show-password" type="button" data-action="toggle-password">Show</button></span></label><label class="check-line auth-terms"><input name="terms" type="checkbox" required /><span>I agree to the <button class="text-button" type="button" data-action="terms">Terms and Conditions</button>.</span></label><button class="button button-full auth-submit" type="submit">Create account</button><div class="auth-note">${icons.shield}<span>Use at least 8 characters with uppercase and lowercase letters, a number, and a special character.</span></div></form><p class="auth-switch">Already have an account? <button class="text-button" type="button" data-action="login">Log in</button></p></div></section></main>`;
+  }
+
+  function drawer() {
+    return `<div class="overlay" data-action="close-cart"></div><aside class="drawer" aria-label="Shopping cart" aria-hidden="true"><div class="drawer-head"><h2>Your cart <span class="cart-count-sub">(${cartCount()})</span></h2><button class="icon-button" type="button" aria-label="Close cart" data-action="close-cart">${icons.close}</button></div><div class="drawer-body">${state.cart.length ? state.cart.map(item => `<div class="cart-item"><span class="cart-thumb tone-${Number(item.id) % 4}">${productSymbol(item.category)}</span><div><strong>${escapeHtml(item.productName)}</strong><small>${money(item.price)} each</small><div class="quantity-controls"><button type="button" aria-label="Decrease quantity" data-action="quantity" data-id="${item.id}" data-delta="-1">−</button><span>${item.quantity}</span><button type="button" aria-label="Increase quantity" data-action="quantity" data-id="${item.id}" data-delta="1">+</button><button class="text-button" type="button" data-action="remove" data-id="${item.id}" aria-label="Remove ${escapeHtml(item.productName)}" class="text-button cart-remove">Remove</button></div></div><span class="cart-price">${money(Number(item.price) * item.quantity)}</span></div>`).join('') : `<div class="drawer-empty"><span class="empty-state-icon">${icons.bag}</span><strong>Wala pang laman ang cart</strong><p>Magdagdag ng produkto para makapagsimula.</p></div>`}</div>${state.cart.length ? `<div class="drawer-foot"><label for="delivery-address" class="field-label">Delivery address</label><input id="delivery-address" class="checkout-address" type="text" placeholder="Ilagay ang delivery address" minlength="5" maxlength="255" /><div class="total-row"><span>Estimated total</span><span>${money(cartTotal())}</span></div><button class="button button-full" type="button" data-action="checkout">${state.auth ? 'Place order' : 'Log in to checkout'}</button></div>` : ''}</aside><dialog id="info-dialog"><div class="dialog-content" id="dialog-content"></div></dialog>`;
+  }
+
+  function ordersView() {
+    return `<div class="workspace">${header()}<main id="main" class="shell orders-page"><button type="button" class="back-link" data-action="home">← Back to shop</button><h1 class="orders-title">My orders</h1><div class="order-list">${state.loadingOrders ? '<div class="loading">Loading your orders…</div>' : state.orders.length ? state.orders.map(order => `<article class="order-row"><span><strong>Order #${escapeHtml(order.orderId)}</strong><small>${formatDate(order.orderDate)}</small></span><span><strong>${money(order.totalAmount)}</strong><small>Total amount</small></span><span><strong>${escapeHtml(order.deliveryAddress || '—')}</strong><small>Delivery address</small></span><span><span class="status-pill">${escapeHtml(order.orderStatus)}</span><small>Current status</small></span></article>`).join('') : `<div class="empty-state"><span class="empty-state-icon">${icons.box}</span><h3>Wala ka pang orders</h3><p>Kapag nakapag-place ka na ng order, makikita mo rito ang status at detalye nito.</p><button class="button" type="button" data-action="shop">Browse products</button></div>`}</div></main></div>`;
+  }
+
+  function formatDate(date) {
+    const parsed = new Date(date);
+    return Number.isNaN(parsed.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(parsed);
+  }
+
+  function render() {
+    if (state.view === 'login') app.innerHTML = loginView();
+    else if (state.view === 'register') app.innerHTML = registerView();
+    else if (state.view === 'orders' && state.auth) app.innerHTML = ordersView();
+    else { state.view = 'store'; app.innerHTML = storeView(); }
+  }
+
+  function syncProducts() {
+    const grid = document.querySelector('#product-grid');
+    if (!grid) return;
+    grid.innerHTML = visibleProducts().length ? visibleProducts().map(productCard).join('') : `<div class="empty-state"><span class="empty-state-icon">${icons.search}</span><h3>Walang nahanap na produkto</h3><p>Subukan ang ibang search o piliin ang lahat ng categories.</p><button class="button button-light" type="button" data-action="clear-filter">I-clear ang filter</button></div>`;
+  }
+
+  async function loadProducts() {
+    try {
+      const data = await request('/products?page=1&limit=100');
+      state.products = Array.isArray(data) ? data : data?.items || [];
+    } catch (error) {
+      toast(error.message, 'error');
+      state.products = [];
+    } finally {
+      state.loadingProducts = false;
+      render();
+    }
+  }
+
+  function persistCart() { localStorage.setItem('forge-cart', JSON.stringify(state.cart)); }
+  function addToCart(id) {
+    const product = state.products.find(item => String(item.productId) === String(id));
+    if (!product) return;
+    const current = state.cart.find(item => String(item.id) === String(id));
+    const available = Number(product.stockQuantity);
+    if (current && current.quantity >= available) { toast('Hindi na madadagdagan; hanggang dito na lang ang available stock.', 'error'); return; }
+    if (current) current.quantity += 1;
+    else state.cart.push({ id: product.productId, productName: product.productName, category: product.category, price: Number(product.price), quantity: 1, stockQuantity: available });
+    persistCart();
+    render();
+    toast(`${product.productName} added to cart.`);
+  }
+
+  function changeQuantity(id, delta) {
+    const item = state.cart.find(entry => String(entry.id) === String(id));
+    if (!item) return;
+    item.quantity += Number(delta);
+    if (item.quantity < 1) state.cart = state.cart.filter(entry => entry !== item);
+    else if (item.quantity > item.stockQuantity) { item.quantity = item.stockQuantity; toast('Hanggang sa available stock lang ang quantity.', 'error'); }
+    persistCart(); render(); openCart();
+  }
+
+  function openCart() {
+    const drawerElement = document.querySelector('.drawer');
+    const overlay = document.querySelector('.overlay');
+    if (!drawerElement || !overlay) return;
+    drawerElement.classList.add('open'); drawerElement.setAttribute('aria-hidden', 'false'); overlay.classList.add('open');
+  }
+
+  function closeCart() {
+    document.querySelector('.drawer')?.classList.remove('open');
+    document.querySelector('.drawer')?.setAttribute('aria-hidden', 'true');
+    document.querySelector('.overlay')?.classList.remove('open');
+  }
+
+  function openInfo(title, body) {
+    const dialog = document.querySelector('#info-dialog');
+    const content = document.querySelector('#dialog-content');
+    if (!dialog || !content) return;
+    content.innerHTML = `<h2>${title}</h2>${body}<div class="dialog-actions"><button type="button" class="button" data-action="dismiss-dialog">Got it</button></div>`;
+    dialog.showModal();
+  }
+
+  function showFormError(id, message) {
+    const box = document.querySelector(id);
+    if (box) { box.textContent = message; box.classList.add('show'); }
+  }
+
+  function setLoading(button, loading, label) {
+    if (!button) return;
+    button.disabled = loading;
+    button.innerHTML = loading ? '<span class="spinner" aria-hidden="true"></span> Please wait…' : label;
+  }
+
+  async function submitLogin(form) {
+    const button = form.querySelector('[type="submit"]');
+    const label = 'Log in';
+    const values = new FormData(form);
+    const email = String(values.get('email') || '').trim();
+    const password = String(values.get('password') || '');
+    document.querySelector('#login-error')?.classList.remove('show');
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showFormError('#login-error', 'Maglagay ng valid na email address.');
+    if (!password) return showFormError('#login-error', 'Ilagay ang iyong password.');
+    setLoading(button, true, label);
+    try {
+      const result = await request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+      setAuth(result, values.has('remember'));
+      state.view = 'store'; render();
+      await loadProducts();
+      toast(`Welcome back, ${result.user?.firstName || 'there'}!`);
+    } catch (error) {
+      showFormError('#login-error', error.message);
+      setLoading(button, false, label);
+    }
+  }
+
+  async function submitRegister(form) {
+    const button = form.querySelector('[type="submit"]');
+    const label = 'Create account';
+    const values = new FormData(form);
+    const fullName = String(values.get('fullName') || '').trim();
+    const email = String(values.get('email') || '').trim();
+    const password = String(values.get('password') || '');
+    const confirmPassword = String(values.get('confirmPassword') || '');
+    document.querySelector('#register-error')?.classList.remove('show');
+    const parts = fullName.split(/\s+/).filter(Boolean);
+    if (parts.length < 2) return showFormError('#register-error', 'Ilagay ang first name at last name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showFormError('#register-error', 'Maglagay ng valid na email address.');
+    if (password.length < 8 || password.length > 64 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) return showFormError('#register-error', 'Gumamit ng 8–64 characters na may uppercase, lowercase, numero, at special character.');
+    if (password !== confirmPassword) return showFormError('#register-error', 'Hindi magkapareho ang passwords.');
+    if (!values.has('terms')) return showFormError('#register-error', 'Kailangan mong sumang-ayon sa Terms and Conditions.');
+    setLoading(button, true, label);
+    try {
+      await request('/auth/register', { method: 'POST', body: JSON.stringify({ firstName: parts[0], lastName: parts.slice(1).join(' '), email, password }) });
+      toast('Account created. Mag-log in gamit ang iyong email at password.');
+      state.view = 'login'; render();
+      const emailField = document.querySelector('#login-form [name="email"]');
+      if (emailField) emailField.value = email;
+    } catch (error) {
+      showFormError('#register-error', error.message);
+      setLoading(button, false, label);
+    }
+  }
+
+  function confirmCheckout() {
+    if (!state.auth) { closeCart(); state.view = 'login'; render(); toast('Please log in before placing an order.'); return; }
+    const address = document.querySelector('#delivery-address')?.value.trim();
+    if (address && address.length < 5) { toast('Delivery address must be at least 5 characters.', 'error'); return; }
+    const dialog = document.querySelector('#info-dialog');
+    const content = document.querySelector('#dialog-content');
+    if (!dialog || !content) return;
+    content.innerHTML = `<h2>Place this order?</h2><p>Your order total is <strong>${money(cartTotal())}</strong>. You can review its status from My orders after checkout.</p><div class="dialog-actions dialog-actions-split"><button type="button" class="button button-light" data-action="dismiss-dialog">Keep shopping</button><button type="button" class="button" data-action="confirm-checkout">Confirm order</button></div>`;
+    dialog.showModal();
+  }
+
+  async function checkout() {
+    const address = document.querySelector('#delivery-address')?.value.trim();
+    const button = document.querySelector('[data-action="checkout"]');
+    setLoading(button, true, 'Place order');
+    try {
+      const order = await request('/orders', { method: 'POST', body: JSON.stringify({ ...(address ? { deliveryAddress: address } : {}), items: state.cart.map(item => ({ productId: Number(item.id), quantity: item.quantity })) }) });
+      state.cart = []; persistCart(); closeCart();
+      toast(`Order #${order?.orderId ?? ''} placed successfully.`);
+      await loadProducts();
+    } catch (error) { toast(error.message, 'error'); setLoading(button, false, 'Place order'); }
+  }
+
+  async function loadOrders() {
+    state.view = 'orders'; state.loadingOrders = true; render();
+    try {
+      const data = await request('/orders?page=1&limit=50');
+      state.orders = Array.isArray(data) ? data : data?.items || [];
+    } catch (error) { state.orders = []; toast(error.message, 'error'); }
+    finally { state.loadingOrders = false; render(); }
+  }
+
+  async function logout() {
+    try { await request('/auth/logout', { method: 'POST' }); } catch { /* Local session still needs to end if the API is unavailable. */ }
+    clearAuth(); state.view = 'store'; render(); toast('Signed out successfully.');
+  }
+
+  function navigate(view) {
+    state.view = view;
+    render();
+    if (view === 'store') document.querySelector('#products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  app.addEventListener('click', async event => {
+    const actionElement = event.target.closest('[data-action]');
+    if (!actionElement) return;
+    const action = actionElement.dataset.action;
+    if (action === 'home' || action === 'shop') { navigate('store'); if (action === 'shop') setTimeout(() => document.querySelector('#products')?.scrollIntoView({ behavior: 'smooth' }), 0); }
+    if (action === 'register' || action === 'login') navigate(action);
+    if (action === 'orders') await loadOrders();
+    if (action === 'cart') openCart();
+    if (action === 'close-cart') closeCart();
+    if (action === 'add') addToCart(actionElement.dataset.id);
+    if (action === 'quantity') changeQuantity(actionElement.dataset.id, actionElement.dataset.delta);
+    if (action === 'remove') { state.cart = state.cart.filter(item => String(item.id) !== String(actionElement.dataset.id)); persistCart(); render(); openCart(); }
+    if (action === 'checkout') confirmCheckout();
+    if (action === 'confirm-checkout') { document.querySelector('#info-dialog')?.close(); await checkout(); }
+    if (action === 'toggle-password') { const input = actionElement.parentElement.querySelector('input'); const shown = input.type === 'text'; input.type = shown ? 'password' : 'text'; actionElement.textContent = shown ? 'Show' : 'Hide'; }
+    if (action === 'forgot') openInfo('Password reset', '<p>Hindi pa sinusuportahan ng kasalukuyang store API ang password reset. Makipag-ugnayan sa store administrator para matulungan ka.</p>');
+    if (action === 'terms') openInfo('Terms and Conditions', '<p>Sa paggawa ng account, sumasang-ayon kang magbigay ng tamang impormasyon at panatilihing ligtas ang iyong password.</p><ul><li>Gamitin ang account para sa sarili mong orders.</li><li>Maaaring gamitin ang contact at delivery details para maproseso ang order.</li><li>Maaaring tumulong ang store administrator sa account at order concerns.</li></ul><p>Para sa opisyal na privacy o legal terms ng iyong negosyo, palitan ang buod na ito ng aprubadong policy bago mag-publish.</p>');
+    if (action === 'about') openInfo('Our promise', '<p>Pinapadali ng Forge &amp; Field ang paghanap ng essentials para sa iyong susunod na project. Ipinapakita ng shop ang kasalukuyang produkto at stock mula sa store API.</p>');
+    if (action === 'dismiss-dialog') document.querySelector('#info-dialog')?.close();
+    if (action === 'clear-filter') { state.query = ''; state.category = 'All categories'; render(); }
+    if (action === 'account') openInfo('Your account', `<p>Naka-sign in bilang <strong>${escapeHtml(state.auth?.user?.email || '')}</strong>.</p><div class="dialog-actions account-dialog-actions"><button type="button" class="button button-light" data-action="dismiss-dialog">Close</button><button type="button" class="button" data-action="logout">Log out</button></div>`);
+    if (action === 'logout') await logout();
+    if (action === 'benefits') document.querySelector('#benefits')?.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  app.addEventListener('input', event => {
+    if (event.target.id === 'product-search') { state.query = event.target.value; syncProducts(); }
+  });
+  app.addEventListener('change', event => {
+    if (event.target.id === 'category-filter') { state.category = event.target.value; syncProducts(); }
+  });
+  app.addEventListener('submit', event => {
+    if (event.target.id === 'login-form') { event.preventDefault(); submitLogin(event.target); }
+    if (event.target.id === 'register-form') { event.preventDefault(); submitRegister(event.target); }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeCart();
+  });
+
+  state.view = state.auth ? 'store' : 'store';
+  render();
+  loadProducts();
+})();
